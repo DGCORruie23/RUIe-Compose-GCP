@@ -1084,9 +1084,34 @@ def eliminarUsuario(request, id_usuario):
     return redirect('pagina_pruebas_usuarios')
 
 
+def _generar_rango_fechas(fecha_inicio_str, fecha_fin_str):
+    """Genera lista de fechas en formato %d-%m-%y para filtrar en BD."""
+    if not fecha_inicio_str and not fecha_fin_str:
+        return None
+    try:
+        if fecha_inicio_str and not fecha_fin_str:
+            dt = datetime.strptime(fecha_inicio_str, '%Y-%m-%d')
+            return [dt.strftime('%d-%m-%y')]
+        if fecha_fin_str and not fecha_inicio_str:
+            dt = datetime.strptime(fecha_fin_str, '%Y-%m-%d')
+            return [dt.strftime('%d-%m-%y')]
+        
+        dt_ini = datetime.strptime(fecha_inicio_str, '%Y-%m-%d')
+        dt_fin = datetime.strptime(fecha_fin_str, '%Y-%m-%d')
+        if dt_ini > dt_fin:
+            dt_ini, dt_fin = dt_fin, dt_ini
+        
+        dias = (dt_fin - dt_ini).days + 1
+        return [(dt_ini + timedelta(days=d)).strftime('%d-%m-%y') for d in range(dias)]
+    except ValueError:
+        return None
+
+
 @user_passes_test(lambda u: u.is_superuser)
 def correccion_puntos(request):
     oficina_filtro = request.GET.get('oficina', '')
+    fecha_inicio_filtro = request.GET.get('fecha_inicio', '')
+    fecha_fin_filtro = request.GET.get('fecha_fin', '')
     
     # Obtener todas las oficinas únicas para el filtro dropdown
     oficinas = RescatePunto.objects.values_list('oficinaRepre', flat=True).distinct().order_by('oficinaRepre')
@@ -1097,6 +1122,11 @@ def correccion_puntos(request):
     if oficina_filtro:
         puntos_query = puntos_query.filter(oficinaRepre=oficina_filtro)
     
+    # Filtrar por rango de fechas (o fecha única si inicio == fin o solo una fue enviada)
+    lista_fechas = _generar_rango_fechas(fecha_inicio_filtro, fecha_fin_filtro)
+    if lista_fechas:
+        puntos_query = puntos_query.filter(fecha__in=lista_fechas)
+    
     # Excluir puntos vacíos y ordenar por volumen (mayor a menor)
     puntos_query = puntos_query.exclude(puntoEstra='').order_by('-total')
     
@@ -1104,6 +1134,8 @@ def correccion_puntos(request):
         'puntos': puntos_query,
         'oficinas': oficinas,
         'oficina_seleccionada': oficina_filtro,
+        'fecha_inicio_seleccionada': fecha_inicio_filtro,
+        'fecha_fin_seleccionada': fecha_fin_filtro,
     }
     return render(request, 'dashboard/correccion.html', context)
 
@@ -1116,6 +1148,8 @@ def ejecutar_correccion(request):
             valores_origen = data.get('valores_origen', [])
             valor_destino = data.get('valor_destino', '').strip()
             oficina = data.get('oficina', '')
+            fecha_inicio = data.get('fecha_inicio', '')
+            fecha_fin = data.get('fecha_fin', '')
             
             if not valores_origen or not valor_destino:
                 return JsonResponse({'success': False, 'error': 'Faltan parámetros requeridos.'}, status=400)
@@ -1124,6 +1158,10 @@ def ejecutar_correccion(request):
             queryset = RescatePunto.objects.filter(puntoEstra__in=valores_origen)
             if oficina:
                 queryset = queryset.filter(oficinaRepre=oficina)
+            
+            lista_fechas = _generar_rango_fechas(fecha_inicio, fecha_fin)
+            if lista_fechas:
+                queryset = queryset.filter(fecha__in=lista_fechas)
                 
             # Al hacer update directo en base de datos, PostgreSQL realiza el cambio en milisegundos 
             # sin importar si son 5 o miles de registros, sin sobrecargar la memoria de Python

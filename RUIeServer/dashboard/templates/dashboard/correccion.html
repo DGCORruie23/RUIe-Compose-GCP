@@ -93,21 +93,34 @@
 <div class="correction-container grow">
     <!-- Panel de Filtro -->
     <div class="filter-card">
-        <h2 class="text-xl font-bold text-gray-800 mb-4">Filtrar Puntos por Oficina de Representación</h2>
-        <form method="get" action="{% url 'correccion_puntos' %}" class="flex flex-wrap items-center gap-4">
+        <h2 class="text-xl font-bold text-gray-800 mb-4">Filtros de Búsqueda y Corrección</h2>
+        <form method="get" action="{% url 'correccion_puntos' %}" class="flex flex-wrap items-end gap-4">
             <div class="flex flex-col">
                 <label for="oficina" class="text-sm font-medium text-gray-700 mb-1">Oficina</label>
-                <select name="oficina" id="oficina" class="border border-gray-300 rounded-lg p-2 bg-white min-w-[250px]">
+                <select name="oficina" id="oficina" class="border border-gray-300 rounded-lg p-2 bg-white min-w-[200px]">
                     <option value="">-- Todas las Oficinas --</option>
                     {% for ofi in oficinas %}
                         <option value="{{ ofi }}" {% if oficina_seleccionada == ofi %}selected{% endif %}>{{ ofi }}</option>
                     {% endfor %}
                 </select>
             </div>
-            <div class="flex items-end mt-4">
+            <div class="flex flex-col">
+                <label for="fecha_inicio" class="text-sm font-medium text-gray-700 mb-1">Fecha Inicio (Opcional)</label>
+                <input type="date" name="fecha_inicio" id="fecha_inicio" value="{{ fecha_inicio_seleccionada }}" class="border border-gray-300 rounded-lg p-2 bg-white min-w-[160px]">
+            </div>
+            <div class="flex flex-col">
+                <label for="fecha_fin" class="text-sm font-medium text-gray-700 mb-1">Fecha Fin (Opcional)</label>
+                <input type="date" name="fecha_fin" id="fecha_fin" value="{{ fecha_fin_seleccionada }}" class="border border-gray-300 rounded-lg p-2 bg-white min-w-[160px]">
+            </div>
+            <div class="flex items-center gap-2">
                 <button type="submit" class="bg-purple-700 hover:bg-purple-800 text-white font-bold py-2 px-6 rounded-lg">
                     Filtrar
                 </button>
+                {% if oficina_seleccionada or fecha_inicio_seleccionada or fecha_fin_seleccionada %}
+                    <a href="{% url 'correccion_puntos' %}" class="bg-gray-200 hover:bg-gray-300 text-gray-700 font-medium py-2 px-4 rounded-lg text-sm flex items-center">
+                        Limpiar Filtros
+                    </a>
+                {% endif %}
             </div>
         </form>
     </div>
@@ -246,6 +259,8 @@
         
         const valorDestino = document.getElementById('valor_correcto').value.trim();
         const oficina = document.getElementById('oficina').value;
+        const fechaInicio = document.getElementById('fecha_inicio').value;
+        const fechaFin = document.getElementById('fecha_fin').value;
 
         if (seleccionados.length === 0) {
             alert('Por favor, selecciona al menos un punto de origen para corregir.');
@@ -257,7 +272,24 @@
             return;
         }
 
-        if (!confirm(`¿Estás seguro de que deseas unificar los ${seleccionados.length} puntos seleccionados a "${valorDestino}"? Esto modificará todos los registros asociados en la base de datos.`)) {
+        let mensajeConfirmacion = `¿Estás seguro de que deseas unificar los ${seleccionados.length} puntos seleccionados a "${valorDestino}"?`;
+        let detalles = [];
+        if (oficina) detalles.push(`Oficina: ${oficina}`);
+        if (fechaInicio && fechaFin) {
+            detalles.push(`Rango: ${fechaInicio} al ${fechaFin}`);
+        } else if (fechaInicio) {
+            detalles.push(`Fecha: ${fechaInicio}`);
+        } else if (fechaFin) {
+            detalles.push(`Fecha: ${fechaFin}`);
+        }
+
+        if (detalles.length > 0) {
+            mensajeConfirmacion += `\n\nAlcance del cambio (${detalles.join(' | ')}). Solo se modificarán los registros que coincidan con estos filtros.`;
+        } else {
+            mensajeConfirmacion += `\n\n(Atención: No hay filtros aplicados, el cambio afectará a TODOS los registros con estos puntos).`;
+        }
+
+        if (!confirm(mensajeConfirmacion)) {
             return;
         }
 
@@ -290,7 +322,9 @@
                     body: JSON.stringify({
                         valores_origen: seleccionados,
                         valor_destino: valorDestino,
-                        oficina: oficina
+                        oficina: oficina,
+                        fecha_inicio: fechaInicio,
+                        fecha_fin: fechaFin
                     })
                 });
 
